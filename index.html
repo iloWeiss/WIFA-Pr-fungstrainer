@@ -1,0 +1,870 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Prüfungstrainer WIFA</title>
+
+<!-- Zugang zur Datenbank (Supabase). Publishable Key: darf oeffentlich sein,
+     solange Row Level Security aktiv ist und die Policies gesetzt sind. -->
+<script>
+  const SUPABASE_URL = "https://imllfsxocpfmzorcbifg.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_4i6spxt-B6ZoefIiLIdyhA_L5uz7udW";
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: eine Spalte, Karte im Zentrum; Start → Frage → Auswertung */
+:root{
+  --bg:#f2f4f7; --surface:#ffffff; --surface2:#f7f9fc;
+  --fg:#141821; --muted:#5b6270; --line:#d7dce5;
+  --accent:#1f3f8f; --accent-soft:#e7ecf9; --accent-fg:#ffffff;
+  --ok:#136b47; --ok-soft:#e2f2ea; --bad:#9d1f20; --bad-soft:#fbe9e9; --miss:#c56a10;
+  --shadow:0 1px 2px rgba(20,24,33,.06), 0 8px 24px rgba(20,24,33,.06);
+  --r:14px;
+  --ff-h:"Archivo","Helvetica Neue",Arial,sans-serif;
+  --ff-b:"Inter","Helvetica Neue",Arial,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f131a; --surface:#171e2a; --surface2:#1d2634;
+    --fg:#e8ebf2; --muted:#98a1b3; --line:#2a3344;
+    --accent:#7fa5ff; --accent-soft:#1d2942; --accent-fg:#0f131a;
+    --ok:#4fca8e; --ok-soft:#153327; --bad:#ff8b85; --bad-soft:#3a1d1d; --miss:#e8942e;
+    --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0f131a; --surface:#171e2a; --surface2:#1d2634;
+  --fg:#e8ebf2; --muted:#98a1b3; --line:#2a3344;
+  --accent:#7fa5ff; --accent-soft:#1d2942; --accent-fg:#0f131a;
+  --ok:#4fca8e; --ok-soft:#153327; --bad:#ff8b85; --bad-soft:#3a1d1d; --miss:#e8942e;
+  --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{
+  background:var(--bg); color:var(--fg);
+  font-family:var(--ff-b); font-size:16px; line-height:1.5;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));
+  padding-right:max(16px, env(safe-area-inset-right, 0px));
+  padding-block:0 28px;
+  -webkit-text-size-adjust:100%;
+}
+.wrap{max-width:620px; margin:0 auto}
+h1,h2,h3{font-family:var(--ff-h); font-weight:700; text-wrap:balance; margin:0}
+
+/* ---------- Kopf ---------- */
+.top{display:flex; align-items:center; gap:10px; padding-block:18px 14px}
+.mark{width:34px;height:34px;border-radius:9px;background:var(--accent);color:var(--accent-fg);
+  display:grid;place-items:center;font-family:var(--ff-h);font-weight:700;font-size:15px;flex:none}
+.top h1{font-size:19px; letter-spacing:-.01em}
+.top .sub{font-size:12.5px;color:var(--muted);line-height:1.3}
+.themebtn{margin-left:auto;background:none;border:1px solid var(--line);color:var(--muted);
+  border-radius:9px;width:36px;height:36px;font-size:15px;cursor:pointer;flex:none}
+
+/* ---------- Karten ---------- */
+.card{background:var(--surface); border:1px solid var(--line); border-radius:var(--r);
+  box-shadow:var(--shadow); padding:18px 16px; margin-bottom:14px}
+.lead{color:var(--muted); font-size:14.5px; margin:6px 0 0}
+
+/* ---------- Start ---------- */
+.seclabel{font-size:11.5px; letter-spacing:.09em; text-transform:uppercase;
+  color:var(--muted); font-weight:600; margin:0 0 9px}
+.chips{display:flex; flex-wrap:wrap; gap:8px}
+.chip{display:inline-flex; align-items:center; gap:7px; border:1px solid var(--line);
+  background:var(--surface2); color:var(--fg); border-radius:999px; padding:9px 13px;
+  font-size:14px; font-weight:500; cursor:pointer; font-family:inherit; min-height:40px}
+.chip .n{font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums}
+.chip[aria-pressed="true"]{background:var(--accent); border-color:var(--accent); color:var(--accent-fg)}
+.chip[aria-pressed="true"] .n{color:var(--accent-fg); opacity:.75}
+.chip[disabled]{opacity:.5; cursor:not-allowed}
+.chip.wide{flex:1 1 44%; justify-content:center}
+.row{display:flex; gap:8px; flex-wrap:wrap; margin-top:4px}
+.linkbtn{background:none;border:none;color:var(--accent);font:inherit;font-size:13.5px;
+  font-weight:600;cursor:pointer;padding:6px 0}
+.btn{display:block; width:100%; border:none; border-radius:12px; padding:15px 18px;
+  font-family:var(--ff-h); font-size:16.5px; font-weight:600; cursor:pointer;
+  background:var(--accent); color:var(--accent-fg); min-height:52px}
+.btn[disabled]{opacity:.45; cursor:not-allowed}
+.btn.ghost{background:var(--surface); color:var(--fg); border:1px solid var(--line)}
+.btn+.btn{margin-top:9px}
+.note{font-size:13px; color:var(--muted); margin:10px 0 0}
+
+/* ---------- Fortschritt ---------- */
+.prow{padding:10px 0; border-top:1px solid var(--line)}
+.prow:first-child{border-top:none; padding-top:2px}
+.phead{display:flex; align-items:baseline; gap:8px; font-size:14px; font-weight:600}
+.phead .tot{margin-left:auto; font-size:12px; color:var(--muted); font-weight:500;
+  font-variant-numeric:tabular-nums}
+.psegs{display:flex; gap:7px; margin-top:7px}
+.pseg{flex:1; min-width:0}
+.pbar{height:6px; border-radius:3px; background:var(--line); overflow:hidden}
+.pbar i{display:block; height:100%; background:var(--accent)}
+.pseg.done .pbar i{background:var(--ok)}
+.pseg.lock .pbar{background:repeating-linear-gradient(90deg, var(--line) 0 4px, transparent 4px 8px)}
+.pseg.empty .pbar{opacity:.3}
+.pcap{display:block; text-align:center; font-size:10.5px; color:var(--muted); margin-top:4px;
+  font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.legend{font-size:12px; color:var(--muted); margin:0 0 10px}
+
+/* ---------- Benutzer ---------- */
+.userline{display:flex; align-items:center; gap:7px; font-size:13.5px; color:var(--muted); margin:0 0 10px}
+.userline b{color:var(--fg); font-weight:600}
+.field{display:flex; gap:8px; margin-top:10px; flex-wrap:wrap}
+.field input{flex:1 1 180px; min-width:0; font:inherit; font-size:16px; color:var(--fg);
+  background:var(--surface2); border:1.5px solid var(--line); border-radius:12px;
+  padding:12px 13px; min-height:50px}
+.field input:focus{outline:2px solid var(--accent); outline-offset:1px; border-color:var(--accent)}
+.field button{flex:none; border:none; border-radius:12px; padding:0 18px; min-height:50px;
+  font-family:var(--ff-h); font-size:15.5px; font-weight:600; cursor:pointer;
+  background:var(--accent); color:var(--accent-fg)}
+.err{color:var(--bad); font-size:13.5px; font-weight:500; margin:9px 0 0}
+.ulist{display:flex; flex-direction:column; gap:8px; margin-top:10px}
+.urowwrap{display:flex; align-items:center; gap:6px}
+.urow{display:flex; align-items:center; gap:10px; flex:1; min-width:0; text-align:left;
+  background:var(--surface2); border:1.5px solid var(--line); border-radius:12px;
+  padding:12px 13px; font:inherit; font-size:15.5px; color:var(--fg); cursor:pointer; min-height:50px}
+.urow .u-n{font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.urow .u-s{margin-left:auto; font-size:12.5px; color:var(--muted);
+  font-variant-numeric:tabular-nums; flex:none}
+#toast{position:fixed; left:50%; bottom:18px; transform:translateX(-50%); z-index:50;
+  max-width:min(560px,92vw); background:var(--bad-soft); color:var(--bad);
+  border:1.5px solid var(--bad); border-radius:12px; padding:11px 15px; font-size:13.5px;
+  box-shadow:var(--shadow)}
+
+/* ---------- Frage ---------- */
+.meta{display:flex; align-items:center; gap:8px; margin-bottom:12px; flex-wrap:wrap}
+.badge{font-size:11.5px; font-weight:600; letter-spacing:.05em; background:var(--accent-soft);
+  color:var(--accent); border-radius:6px; padding:4px 8px}
+.badge.lv{background:var(--surface2); color:var(--muted)}
+.count{margin-left:auto; font-size:13px; color:var(--muted); font-variant-numeric:tabular-nums}
+.bar{height:4px; background:var(--line); border-radius:3px; overflow:hidden; margin-bottom:16px}
+.bar i{display:block; height:100%; background:var(--accent); transition:width .25s ease}
+.qtitle{font-family:var(--ff-h); font-size:13px; font-weight:700; letter-spacing:.06em;
+  text-transform:uppercase; color:var(--accent); margin:0 0 7px}
+.qtext{font-size:18.5px; line-height:1.38; font-weight:500; margin:0 0 4px}
+.hint{font-size:13.5px; color:var(--muted); margin:8px 0 14px}
+
+.opts{display:flex; flex-direction:column; gap:9px; margin:0; padding:0; list-style:none}
+.opt{display:flex; gap:11px; align-items:flex-start; width:100%; text-align:left;
+  background:var(--surface2); border:1.5px solid var(--line); border-radius:12px;
+  padding:13px 13px; font:inherit; font-size:15.5px; color:var(--fg); cursor:pointer; min-height:50px}
+.opt:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+.box{width:22px;height:22px;flex:none;border:1.5px solid var(--line);border-radius:6px;
+  background:var(--surface);display:grid;place-items:center;font-size:13px;line-height:1;margin-top:1px}
+.opt[aria-pressed="true"]{border-color:var(--accent); background:var(--accent-soft)}
+.opt[aria-pressed="true"] .box{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.opt.is-ok{border-color:var(--ok); background:var(--ok-soft)}
+.opt.is-ok .box{background:var(--ok);border-color:var(--ok);color:#fff}
+.opt.is-bad{border-color:var(--bad); background:var(--bad-soft)}
+.opt.is-bad .box{background:var(--bad);border-color:var(--bad);color:#fff}
+.opt.is-miss .box{background:var(--miss);border-color:var(--miss);color:#fff;border-radius:50%;font-weight:700}
+.opt[disabled]{cursor:default}
+
+.verdict{border-radius:12px; padding:13px 14px; margin-top:14px; border:1px solid}
+.verdict.good{background:var(--ok-soft); border-color:var(--ok)}
+.verdict.poor{background:var(--bad-soft); border-color:var(--bad)}
+.verdict h3{font-size:15.5px; margin-bottom:5px}
+.verdict.good h3{color:var(--ok)}
+.verdict.poor h3{color:var(--bad)}
+.verdict p{margin:0; font-size:14.5px}
+.verdict .sol{margin-top:8px; font-size:14.5px}
+.verdict .sol b{font-weight:600}
+.actions{margin-top:14px}
+
+/* ---------- Auswertung ---------- */
+.score{text-align:center; padding:6px 0 2px}
+.score .big{font-family:var(--ff-h); font-size:46px; font-weight:700; line-height:1;
+  font-variant-numeric:tabular-nums}
+.score .of{color:var(--muted); font-size:15px; margin-top:6px}
+.pills{display:flex; gap:8px; justify-content:center; margin-top:14px; flex-wrap:wrap}
+.pill{font-size:13px; border-radius:999px; padding:6px 12px; font-weight:600}
+.pill.ok{background:var(--ok-soft); color:var(--ok)}
+.pill.bad{background:var(--bad-soft); color:var(--bad)}
+.unlock{margin-top:14px; border:1px solid var(--ok); background:var(--ok-soft);
+  border-radius:12px; padding:12px 14px; font-size:14.5px}
+.unlock b{color:var(--ok)}
+.rev{border-top:1px solid var(--line); padding-top:12px; margin-top:12px}
+.rev:first-of-type{border-top:none; padding-top:0; margin-top:0}
+.rev .t{font-size:12px; font-weight:600; letter-spacing:.05em; text-transform:uppercase; color:var(--muted)}
+.rev .q{font-size:15px; font-weight:500; margin:3px 0 5px}
+.rev .a{font-size:14px; color:var(--muted)}
+.rev .a b{color:var(--ok); font-weight:600}
+.foot{text-align:center; font-size:12.5px; color:var(--muted); padding:18px 0 4px}
+@media (min-width:560px){ .qtext{font-size:20px} .card{padding:22px 20px} }
+</style>
+
+<div class="wrap">
+  <div class="top">
+    <div class="mark">WI</div>
+    <div>
+      <h1>Prüfungstrainer</h1>
+      <div class="sub">Wirtschaftsinformatik EFA</div>
+    </div>
+    <button class="themebtn" id="theme" title="Hell / dunkel umschalten" aria-label="Hell oder dunkel umschalten">◐</button>
+  </div>
+
+  <div id="toast" hidden role="status"></div>
+
+  <!-- BENUTZER -->
+  <section id="v-user" hidden>
+    <div class="card">
+      <h2 style="font-size:17px">Wer übt?</h2>
+      <p class="lead">Der Fortschritt wird pro Benutzername in einer zentralen Datenbank
+        gespeichert – auf Handy, Laptop und jedem anderen Gerät derselbe Stand.
+        Wähle deinen Namen oder lege einen neuen an.</p>
+      <div id="u-listbox" hidden style="margin-top:16px">
+        <p class="seclabel">Vorhandene Benutzer</p>
+        <div class="ulist" id="u-list"></div>
+      </div>
+      <div style="margin-top:18px">
+        <p class="seclabel">Neuen Benutzer anlegen</p>
+        <div class="field">
+          <input id="u-name" type="text" maxlength="20" autocomplete="off" spellcheck="false"
+            placeholder="z. B. Ilona" aria-label="Benutzername">
+          <button type="button" id="u-add">Anlegen</button>
+        </div>
+        <p class="err" id="u-err" hidden></p>
+        <p class="note">2 bis 20 Zeichen. Jeder Name darf es nur einmal geben – geprüft wird
+          das von der Datenbank.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- START -->
+  <section id="v-start">
+    <div class="card">
+      <h2 style="font-size:17px">Wie willst du üben?</h2>
+      <p class="lead" id="loadinfo">Fragen werden geladen …</p>
+      <div style="margin-top:16px">
+        <div class="chips" id="modes"></div>
+        <p class="note" id="modenote"></p>
+      </div>
+      <div style="margin-top:18px" id="lvlbox">
+        <p class="seclabel">Stufe</p>
+        <div class="chips" id="lvls"></div>
+      </div>
+      <div style="margin-top:18px">
+        <p class="seclabel">Module</p>
+        <div class="chips" id="mods"></div>
+        <div class="row">
+          <button class="linkbtn" id="allmods">Alle auswählen</button>
+          <button class="linkbtn" id="nomods">Auswahl löschen</button>
+        </div>
+      </div>
+      <div style="margin-top:18px">
+        <p class="seclabel">Länge der Runde</p>
+        <div class="chips" id="lens"></div>
+      </div>
+    </div>
+    <button class="btn" id="start" disabled>Runde starten</button>
+
+    <div class="card" style="margin-top:14px">
+      <h2 style="font-size:16px; margin-bottom:9px">Dein Stand</h2>
+      <p class="userline">Angemeldet als <b id="u-cur">—</b></p>
+      <p class="legend">Die drei Balken sind Stufe 1, 2 und 3. Eine Frage zählt als gemeistert,
+        sobald du sie einmal richtig beantwortet hast.</p>
+      <div id="prog"></div>
+      <div class="row" style="margin-top:6px">
+        <button class="linkbtn" id="u-switch">Benutzer wechseln</button>
+        <button class="linkbtn" id="reset">Fortschritt zurücksetzen</button>
+      </div>
+    </div>
+    <p class="foot">Die Antworten werden jedes Mal neu gemischt.</p>
+  </section>
+
+  <!-- FRAGE -->
+  <section id="v-quiz" hidden>
+    <div class="card">
+      <div class="meta">
+        <span class="badge" id="q-mod">—</span>
+        <span class="badge lv" id="q-lv">Stufe 1</span>
+        <span class="count" id="q-count">1 / 10</span>
+      </div>
+      <div class="bar"><i id="q-bar" style="width:0%"></i></div>
+      <p class="qtitle" id="q-title">Titel</p>
+      <p class="qtext" id="q-text">Frage</p>
+      <p class="hint" id="q-hint">—</p>
+      <div class="opts" id="q-opts"></div>
+      <div id="q-verdict"></div>
+      <div class="actions">
+        <button class="btn" id="q-check">Antwort prüfen</button>
+      </div>
+    </div>
+    <button class="btn ghost" id="q-abort">Runde abbrechen</button>
+  </section>
+
+  <!-- AUSWERTUNG -->
+  <section id="v-done" hidden>
+    <div class="card">
+      <div class="score">
+        <div class="big" id="r-score">0 %</div>
+        <div class="of" id="r-of">0 von 0 Fragen richtig</div>
+        <div class="pills">
+          <span class="pill ok" id="r-ok">0 richtig</span>
+          <span class="pill bad" id="r-bad">0 falsch</span>
+        </div>
+      </div>
+      <div class="unlock" id="r-unlock" hidden></div>
+    </div>
+    <div class="card" id="r-wrongbox" hidden>
+      <h2 style="font-size:16px; margin-bottom:12px">Das sass noch nicht</h2>
+      <div id="r-wrong"></div>
+    </div>
+    <button class="btn" id="r-again" hidden>Falsche Fragen wiederholen</button>
+    <button class="btn ghost" id="r-new">Neue Runde</button>
+  </section>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+  var store = {
+    get: function(k, d){ try { var v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch(e){ return d; } },
+    set: function(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+  };
+
+  var LVNAME = { 1: "Grundlagen", 2: "Anwendung", 3: "Prüfungsniveau" };
+  var SCHWELLE = 0.8;   /* ab 80 % einer Stufe öffnet sich die nächste */
+
+  /* Theme */
+  var theme = store.get("wifa.theme", null);
+  if (theme) document.documentElement.setAttribute("data-theme", theme);
+  $("theme").addEventListener("click", function(){
+    var cur = document.documentElement.getAttribute("data-theme");
+    if (!cur) cur = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    var next = cur === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    store.set("wifa.theme", next);
+  });
+
+  /* Hilfsfunktionen */
+  function shuffle(a){
+    var r = a.slice();
+    for (var i = r.length - 1; i > 0; i--){
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = r[i]; r[i] = r[j]; r[j] = t;
+    }
+    return r;
+  }
+  function show(view){
+    ["v-user","v-start","v-quiz","v-done"].forEach(function(id){ $(id).hidden = (id !== view); });
+    window.scrollTo(0, 0);
+  }
+  function esc(s){
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  /* Zustand */
+  var ALL = [], MODS = [], picked = [], len = 20, mode = "level", lvl = 1;
+  var OK = {}, STAT = {};
+  var queue = [], idx = 0, answered = false, chosen = [], results = [], lockBefore = {};
+
+  /* ---------- Benutzer: zentrale Datenbank (Supabase) ----------
+     Tabellen:  benutzer(id, name, name_key UNIQUE, erstellt)
+                fortschritt(benutzer_id, frage_id, gemeistert)
+     Der Fortschritt liegt auf dem Server – darum auf jedem Gerät derselbe Stand.
+     Einstellungen (Design, Module, Rundenlänge) bleiben lokal im Browser. */
+  var USER = null;     /* angemeldet: {id, n} */
+  var USERS = [];      /* Liste aus der Datenbank: {id, n, k, c} */
+  var DB = null;
+
+  function ukey(n){ return n.trim().toLowerCase().replace(/\s+/g, " "); }
+
+  function dbVerbinden(){
+    try {
+      if (!window.supabase) return false;
+      if (!SUPABASE_URL || SUPABASE_URL.indexOf("HIER_") === 0) return false;
+      DB = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+      return true;
+    } catch(e){ return false; }
+  }
+
+  var toastTimer = null;
+  function toast(text){
+    var el = $("toast");
+    if (!el) return;
+    el.textContent = text; el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ el.hidden = true; }, 6000);
+  }
+  function uFehler(text){
+    var el = $("u-err");
+    if (el){ el.textContent = text; el.hidden = false; }
+  }
+
+  /* Benutzerliste samt Anzahl gemeisterter Fragen laden */
+  function ladeUsers(){
+    return DB.from("benutzer").select("id, name, name_key").order("name").then(function(r1){
+      if (r1.error) throw r1.error;
+      return DB.from("fortschritt").select("benutzer_id").then(function(r2){
+        var zahl = {};
+        if (!r2.error && r2.data){
+          r2.data.forEach(function(z){ zahl[z.benutzer_id] = (zahl[z.benutzer_id] || 0) + 1; });
+        }
+        USERS = r1.data.map(function(u){
+          return { id: u.id, n: u.name, k: u.name_key, c: zahl[u.id] || 0 };
+        });
+        return USERS;
+      });
+    });
+  }
+
+  /* legt an und meldet an; liefert null oder den Fehlertext */
+  function addUser(name){
+    var nm = String(name).trim().replace(/\s+/g, " ");
+    if (nm.length < 2) return Promise.resolve("Bitte mindestens 2 Zeichen eingeben.");
+    if (nm.length > 20) return Promise.resolve("Höchstens 20 Zeichen.");
+    if (!/^[0-9A-Za-zÄÖÜäöüßÀ-ÿ ._-]+$/.test(nm))
+      return Promise.resolve("Erlaubt sind Buchstaben, Zahlen, Punkt, Bindestrich, Unterstrich und Leerzeichen.");
+    if (!DB) return Promise.resolve("Keine Verbindung zur Datenbank.");
+    return DB.from("benutzer").insert({ name: nm, name_key: ukey(nm) }).select().single()
+      .then(function(r){
+        /* 23505 = UNIQUE-Verletzung: den Namen gibt es schon */
+        if (r.error){
+          if (r.error.code === "23505")
+            return "Den Namen «" + nm + "» gibt es schon. Bitte einen anderen wählen.";
+          return "Fehler: " + r.error.message;
+        }
+        return setUser({ id: r.data.id, n: r.data.name }).then(function(){ return null; });
+      }, function(e){ return "Keine Verbindung: " + e.message; });
+  }
+
+  /* meldet an und holt den Fortschritt dieses Benutzers */
+  function setUser(u){
+    USER = { id: u.id, n: u.n };
+    store.set("wifa.curid", u.id);
+    var el = $("u-cur"); if (el) el.textContent = USER.n;
+    return DB.from("fortschritt").select("frage_id").eq("benutzer_id", u.id).then(function(r){
+      OK = {};
+      if (r.error){ toast("Fortschritt konnte nicht geladen werden: " + r.error.message); }
+      else if (r.data){ r.data.forEach(function(z){ OK[z.frage_id] = 1; }); }
+      stats();
+    });
+  }
+
+  function renderUsers(){
+    var box = $("u-list");
+    $("u-listbox").hidden = USERS.length === 0;
+    box.innerHTML = "";
+    USERS.forEach(function(u){
+      var wrap = document.createElement("div");
+      wrap.className = "urowwrap";
+      var b = document.createElement("button");
+      b.className = "urow"; b.type = "button";
+      b.innerHTML = '<span class="u-n">' + esc(u.n) + '</span>'
+        + '<span class="u-s">' + u.c + ' gemeistert</span>';
+      b.addEventListener("click", function(){
+        b.disabled = true;
+        setUser(u).then(toStart);
+      });
+      wrap.appendChild(b);
+      box.appendChild(wrap);
+    });
+  }
+
+  function toUser(){
+    $("u-err").hidden = true;
+    $("u-name").value = "";
+    show("v-user");
+    if (!DB) return;
+    ladeUsers().then(renderUsers, function(e){
+      uFehler("Benutzer konnten nicht geladen werden: " + e.message);
+    });
+  }
+  function toStart(){
+    renderModes(); renderMods(); renderLvls(); renderLens(); renderStart();
+    show("v-start");
+  }
+
+  /* ---------- Fortschritt ---------- */
+  /* eine gemeisterte Frage sofort in die Datenbank schreiben */
+  function merkeGemeistert(id){
+    if (!DB || !USER) return;
+    DB.from("fortschritt").insert({ benutzer_id: USER.id, frage_id: id }).then(function(r){
+      if (r.error && r.error.code !== "23505"){
+        toast("Nicht gespeichert: " + r.error.message);
+      }
+    }, function(e){ toast("Nicht gespeichert (keine Verbindung): " + e.message); });
+  }
+  function stats(){
+    STAT = {};
+    ALL.forEach(function(q){
+      var s = STAT[q.modul] || (STAT[q.modul] = { 1:{t:0,o:0}, 2:{t:0,o:0}, 3:{t:0,o:0} });
+      s[q.level].t++;
+      if (OK[q.id]) s[q.level].o++;
+    });
+  }
+  /* Stufe offen, wenn alle tieferen Stufen dieses Moduls auf >= 80 % stehen.
+     Stufen ohne Fragen werden übersprungen. */
+  function open(mod, lv){
+    if (lv <= 1) return true;
+    var s = STAT[mod];
+    if (!s) return false;
+    for (var i = 1; i < lv; i++){
+      if (s[i].t > 0 && s[i].o / s[i].t < SCHWELLE) return false;
+    }
+    return true;
+  }
+  function snapshot(){
+    var o = {};
+    MODS.forEach(function(m){
+      [2,3].forEach(function(lv){ o[m.name + "|" + lv] = open(m.name, lv); });
+    });
+    return o;
+  }
+
+  /* ---------- Start ---------- */
+  function renderModes(){
+    var box = $("modes");
+    box.innerHTML = "";
+    [["level","Nach Stufen"],["frei","Alles üben"]].forEach(function(p){
+      var b = document.createElement("button");
+      b.className = "chip wide";
+      b.type = "button";
+      b.setAttribute("aria-pressed", mode === p[0] ? "true" : "false");
+      b.textContent = p[1];
+      b.addEventListener("click", function(){
+        mode = p[0]; store.set("wifa.mode", mode);
+        renderModes(); renderLvls(); renderStart();
+      });
+      box.appendChild(b);
+    });
+    $("lvlbox").hidden = (mode !== "level");
+    $("modenote").textContent = mode === "level"
+      ? "Stufe 2 und 3 öffnen sich pro Modul, sobald die Stufe darunter zu 80 % sitzt."
+      : "Alle Fragen quer durch alle Stufen, ohne Sperren.";
+  }
+  function avail(lv){
+    return ALL.filter(function(q){
+      return q.level === lv && picked.indexOf(q.modul) > -1 && open(q.modul, lv);
+    }).length;
+  }
+  function renderLvls(){
+    var box = $("lvls");
+    box.innerHTML = "";
+    [1,2,3].forEach(function(lv){
+      var n = avail(lv);
+      var b = document.createElement("button");
+      b.className = "chip";
+      b.type = "button";
+      b.disabled = n === 0;
+      b.setAttribute("aria-pressed", lvl === lv && n > 0 ? "true" : "false");
+      b.innerHTML = '<span>' + lv + ' ' + LVNAME[lv] + '</span><span class="n">'
+        + (n === 0 ? "🔒" : n) + '</span>';
+      b.addEventListener("click", function(){
+        lvl = lv; store.set("wifa.lvl", lv);
+        renderLvls(); renderStart();
+      });
+      box.appendChild(b);
+    });
+    if (avail(lvl) === 0){
+      for (var i = 1; i <= 3; i++){ if (avail(i) > 0){ lvl = i; break; } }
+      Array.prototype.forEach.call(box.children, function(b, k){
+        b.setAttribute("aria-pressed", (k + 1) === lvl && !b.disabled ? "true" : "false");
+      });
+    }
+  }
+  function renderMods(){
+    var box = $("mods");
+    box.innerHTML = "";
+    MODS.forEach(function(m){
+      var b = document.createElement("button");
+      b.className = "chip";
+      b.type = "button";
+      b.setAttribute("aria-pressed", picked.indexOf(m.name) > -1 ? "true" : "false");
+      b.innerHTML = '<span>' + m.name + '</span><span class="n">' + m.count + '</span>';
+      b.addEventListener("click", function(){
+        var i = picked.indexOf(m.name);
+        if (i > -1) picked.splice(i, 1); else picked.push(m.name);
+        store.set("wifa.mods", picked);
+        renderMods(); renderLvls(); renderStart();
+      });
+      box.appendChild(b);
+    });
+  }
+  function renderLens(){
+    var box = $("lens");
+    box.innerHTML = "";
+    [10, 20, 40, 0].forEach(function(n){
+      var b = document.createElement("button");
+      b.className = "chip";
+      b.type = "button";
+      b.setAttribute("aria-pressed", len === n ? "true" : "false");
+      b.textContent = n === 0 ? "alle" : n + " Fragen";
+      b.addEventListener("click", function(){ len = n; store.set("wifa.len", n); renderLens(); renderStart(); });
+      box.appendChild(b);
+    });
+  }
+  function renderProg(){
+    var box = $("prog");
+    box.innerHTML = "";
+    MODS.forEach(function(m){
+      var s = STAT[m.name];
+      var o = s[1].o + s[2].o + s[3].o;
+      var t = s[1].t + s[2].t + s[3].t;
+      var row = document.createElement("div");
+      row.className = "prow";
+      var segs = "";
+      [1,2,3].forEach(function(lv){
+        var d = s[lv], cls = "pseg", cap;
+        var pct = d.t ? Math.round(d.o / d.t * 100) : 0;
+        if (!d.t){ cls += " empty"; cap = "–"; }
+        else if (!open(m.name, lv)){ cls += " lock"; cap = "🔒"; pct = 0; }
+        else { cap = d.o + "/" + d.t; if (d.o === d.t) cls += " done"; }
+        segs += '<div class="' + cls + '"><div class="pbar"><i style="width:' + pct + '%"></i></div>'
+          + '<span class="pcap">' + cap + '</span></div>';
+      });
+      row.innerHTML = '<div class="phead"><span>' + esc(m.name) + '</span>'
+        + '<span class="tot">' + o + " / " + t + '</span></div>'
+        + '<div class="psegs">' + segs + '</div>';
+      box.appendChild(row);
+    });
+  }
+  function pool(){
+    if (mode === "frei") return ALL.filter(function(q){ return picked.indexOf(q.modul) > -1; });
+    return ALL.filter(function(q){
+      return q.level === lvl && picked.indexOf(q.modul) > -1 && open(q.modul, q.level);
+    });
+  }
+  function renderStart(){
+    var p = pool();
+    var n = len === 0 ? p.length : Math.min(len, p.length);
+    $("start").disabled = p.length === 0;
+    $("start").textContent = p.length === 0
+      ? (picked.length ? "Hier ist noch nichts offen" : "Bitte Module wählen")
+      : "Runde starten · " + n + " Fragen";
+    var off = p.filter(function(q){ return !OK[q.id]; }).length;
+    $("loadinfo").textContent = ALL.length + " Fragen aus " + MODS.length + " Modulen · "
+      + p.length + " in der Auswahl" + (p.length ? ", davon " + off + " noch offen" : "");
+    renderProg();
+  }
+
+  /* ---------- Frage ---------- */
+  function buildRound(){
+    var p = pool();
+    var neu = shuffle(p.filter(function(q){ return !OK[q.id]; }));
+    var alt = shuffle(p.filter(function(q){ return OK[q.id]; }));
+    var list = neu.concat(alt);
+    return len === 0 ? shuffle(list) : shuffle(list.slice(0, len));
+  }
+  function startRound(list){
+    queue = list; idx = 0; results = [];
+    lockBefore = snapshot();
+    show("v-quiz");
+    renderQ();
+  }
+  function renderQ(){
+    answered = false; chosen = [];
+    var q = queue[idx];
+    $("q-mod").textContent = q.modul;
+    $("q-lv").textContent = "Stufe " + q.level + " · " + LVNAME[q.level];
+    $("q-count").textContent = (idx + 1) + " / " + queue.length;
+    $("q-bar").style.width = (idx / queue.length * 100) + "%";
+    $("q-title").textContent = q.titel;
+    $("q-text").textContent = q.frage;
+    var k = q.korrekt.length;
+    $("q-hint").textContent = k === 1
+      ? "Eine von " + q.antworten.length + " Antworten ist richtig."
+      : k + " von " + q.antworten.length + " Antworten sind richtig.";
+    $("q-verdict").innerHTML = "";
+    $("q-check").textContent = "Antwort prüfen";
+    $("q-check").disabled = true;
+
+    /* Reihenfolge der Antworten bei jedem Aufruf neu mischen */
+    var order = shuffle(q.antworten.map(function(_, i){ return i; }));
+    var box = $("q-opts");
+    box.innerHTML = "";
+    order.forEach(function(orig){
+      var b = document.createElement("button");
+      b.className = "opt";
+      b.type = "button";
+      b.setAttribute("aria-pressed", "false");
+      b.dataset.orig = String(orig);
+      b.innerHTML = '<span class="box" aria-hidden="true"></span><span>' + esc(q.antworten[orig]) + '</span>';
+      b.addEventListener("click", function(){
+        if (answered) return;
+        var i = chosen.indexOf(orig);
+        if (i > -1) chosen.splice(i, 1); else chosen.push(orig);
+        b.setAttribute("aria-pressed", chosen.indexOf(orig) > -1 ? "true" : "false");
+        b.querySelector(".box").textContent = chosen.indexOf(orig) > -1 ? "✓" : "";
+        $("q-check").disabled = chosen.length === 0;
+      });
+      box.appendChild(b);
+    });
+  }
+  function check(){
+    var q = queue[idx];
+    answered = true;
+    var right = q.korrekt.slice().sort().join(",") === chosen.slice().sort().join(",");
+    results.push({ q: q, right: right });
+    if (right && !OK[q.id]){ OK[q.id] = 1; merkeGemeistert(q.id); stats(); }
+
+    Array.prototype.forEach.call($("q-opts").children, function(b){
+      var orig = Number(b.dataset.orig);
+      var isKey = q.korrekt.indexOf(orig) > -1;
+      var wasPicked = chosen.indexOf(orig) > -1;
+      b.disabled = true;
+      b.setAttribute("aria-pressed", "false");
+      if (isKey){
+        b.classList.add("is-ok");
+        if (!wasPicked) b.classList.add("is-miss");   /* richtig, aber übersehen */
+        b.querySelector(".box").textContent = wasPicked ? "✓" : "!";
+      }
+      else if (wasPicked){ b.classList.add("is-bad"); b.querySelector(".box").textContent = "✕"; }
+      else { b.querySelector(".box").textContent = ""; }
+    });
+
+    var sol = q.korrekt.map(function(i){ return q.antworten[i]; });
+    var html = '<div class="verdict ' + (right ? "good" : "poor") + '">'
+      + '<h3>' + (right ? "Richtig" : "Leider falsch") + '</h3>';
+    if (!right){
+      html += '<div class="sol"><b>' + (sol.length === 1 ? "Richtig wäre: " : "Richtig wären: ") + '</b>'
+        + sol.map(esc).join(" · ") + '</div>';
+    }
+    html += '<p style="margin-top:8px">' + esc(q.erklaerung) + '</p></div>';
+    $("q-verdict").innerHTML = html;
+
+    $("q-check").textContent = (idx + 1 < queue.length) ? "Nächste Frage" : "Auswertung ansehen";
+    $("q-check").disabled = false;
+    $("q-bar").style.width = ((idx + 1) / queue.length * 100) + "%";
+  }
+  function next(){
+    idx++;
+    if (idx < queue.length) renderQ(); else finish();
+  }
+
+  /* ---------- Auswertung ---------- */
+  function finish(){
+    var ok = results.filter(function(r){ return r.right; }).length;
+    var tot = results.length;
+    $("r-score").textContent = Math.round(ok / tot * 100) + " %";
+    $("r-of").textContent = ok + " von " + tot + " Fragen richtig";
+    $("r-ok").textContent = ok + " richtig";
+    $("r-bad").textContent = (tot - ok) + " falsch";
+
+    /* neu freigeschaltete Stufen */
+    var now = snapshot(), neu = [];
+    Object.keys(now).forEach(function(k){
+      if (now[k] && !lockBefore[k]){
+        var p = k.split("|");
+        neu.push(p[0] + " Stufe " + p[1]);
+      }
+    });
+    $("r-unlock").hidden = neu.length === 0;
+    if (neu.length){
+      $("r-unlock").innerHTML = '<b>Neu freigeschaltet:</b> ' + esc(neu.join(" · "));
+    }
+
+    var wrong = results.filter(function(r){ return !r.right; }).map(function(r){ return r.q; });
+    var box = $("r-wrong");
+    box.innerHTML = "";
+    wrong.forEach(function(q){
+      var d = document.createElement("div");
+      d.className = "rev";
+      d.innerHTML = '<div class="t">' + esc(q.modul) + " · " + esc(q.titel) + '</div>'
+        + '<div class="q">' + esc(q.frage) + '</div>'
+        + '<div class="a"><b>Richtig:</b> ' + q.korrekt.map(function(i){ return esc(q.antworten[i]); }).join(" · ") + '</div>';
+      box.appendChild(d);
+    });
+    $("r-wrongbox").hidden = wrong.length === 0;
+    $("r-again").hidden = wrong.length === 0;
+    $("r-again").onclick = function(){ startRound(shuffle(wrong)); };
+    renderLvls(); renderStart();
+    show("v-done");
+  }
+
+  /* ---------- Verdrahtung ---------- */
+  $("q-check").addEventListener("click", function(){ if (answered) next(); else check(); });
+  $("q-abort").addEventListener("click", function(){
+    if (results.length) finish();
+    else { renderLvls(); renderStart(); show("v-start"); }
+  });
+  $("r-new").addEventListener("click", function(){ renderLvls(); renderStart(); show("v-start"); });
+  $("allmods").addEventListener("click", function(){
+    picked = MODS.map(function(m){ return m.name; });
+    store.set("wifa.mods", picked); renderMods(); renderLvls(); renderStart();
+  });
+  $("nomods").addEventListener("click", function(){
+    picked = []; store.set("wifa.mods", picked); renderMods(); renderLvls(); renderStart();
+  });
+  $("u-add").addEventListener("click", function(){
+    var btn = $("u-add");
+    btn.disabled = true;
+    addUser($("u-name").value).then(function(fehler){
+      btn.disabled = false;
+      if (fehler){
+        uFehler(fehler);
+        $("u-name").focus();
+        $("u-name").select();
+        return;
+      }
+      $("u-err").hidden = true;
+      $("u-name").value = "";
+      toStart();
+    });
+  });
+  $("u-name").addEventListener("keydown", function(e){
+    if (e.key === "Enter"){ e.preventDefault(); $("u-add").click(); }
+  });
+  $("u-name").addEventListener("input", function(){ $("u-err").hidden = true; });
+  $("u-switch").addEventListener("click", toUser);
+  $("reset").addEventListener("click", function(){
+    if (!USER || !DB) return;
+    if (!confirm("Fortschritt von «" + USER.n + "» zurücksetzen?")) return;
+    DB.from("fortschritt").delete().eq("benutzer_id", USER.id).then(function(r){
+      if (r.error){ toast("Zurücksetzen fehlgeschlagen: " + r.error.message); return; }
+      OK = {}; stats(); lvl = 1;
+      renderLvls(); renderStart();
+    });
+  });
+  $("start").addEventListener("click", function(){
+    var list = buildRound();
+    if (list.length) startRound(list);
+  });
+
+  /* ---------- Laden ---------- */
+  fetch("fragen.json").then(function(r){
+    if (!r.ok) throw new Error(r.status);
+    return r.json();
+  }).then(function(data){
+    /* Sicherung: Fragen, bei denen jede Antwort richtig wäre, werden nie gezeigt. */
+    ALL = data.fragen.filter(function(q){ return q.korrekt.length < q.antworten.length; });
+    ALL.forEach(function(q){ if (q.level !== 1 && q.level !== 2 && q.level !== 3) q.level = 1; });
+    var map = {};
+    ALL.forEach(function(q){ map[q.modul] = (map[q.modul] || 0) + 1; });
+    MODS = Object.keys(map).map(function(k){ return { name: k, count: map[k] }; })
+      .sort(function(a, b){ return b.count - a.count; });
+    var saved = store.get("wifa.mods", null);
+    picked = (saved && saved.filter(function(m){ return map[m]; })) || MODS.map(function(m){ return m.name; });
+    if (!picked.length) picked = MODS.map(function(m){ return m.name; });
+    len = store.get("wifa.len", 20);
+    mode = store.get("wifa.mode", "level") === "frei" ? "frei" : "level";
+    lvl = store.get("wifa.lvl", 1);
+    if ([1,2,3].indexOf(lvl) < 0) lvl = 1;
+    OK = {}; stats();
+    renderModes(); renderMods(); renderLvls(); renderLens(); renderStart();
+
+    if (!dbVerbinden()){
+      show("v-user");
+      uFehler("Keine Verbindung zur Datenbank. Seite neu laden; bleibt die Meldung, "
+            + "stimmen die Zugangsdaten im Quelltext nicht.");
+      return;
+    }
+    var merk = store.get("wifa.curid", null);
+    ladeUsers().then(function(){
+      var treffer = USERS.filter(function(u){ return u.id === merk; })[0];
+      if (treffer) return setUser(treffer).then(toStart);
+      renderUsers();
+      show("v-user");
+    }, function(e){
+      show("v-user");
+      uFehler("Benutzer konnten nicht geladen werden: " + e.message);
+    });
+  }).catch(function(){
+    $("loadinfo").textContent = "Die Fragen konnten nicht geladen werden. Seite neu laden und nochmals versuchen.";
+  });
+})();
+</script>
+
+</body></html>
